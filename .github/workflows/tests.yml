@@ -25,3 +25,5 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm build
       - run: pnpm test
+        env:
+          FLAT_EMBED_BASE_URL: https://flat.io/embed
