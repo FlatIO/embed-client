@@ -1,3 +1,5 @@
+import { commands, page } from 'vitest/browser';
+
 const APP_ID = window.__TEST_ENV__.FLAT_EMBED_APP_ID || '58fa312bea9bbd061b0ea8f3';
 const BASE_URL = window.__TEST_ENV__.FLAT_EMBED_BASE_URL || 'https://flat-embed.com';
 const PUBLIC_SCORE =
@@ -1132,5 +1134,27 @@ describe('Integration - Embed', () => {
       assert.ok(iframeSrc.includes('mode=edit'));
       container.parentNode.removeChild(container);
     });
+  });
+
+  describe('Editor toolbar tabs', () => {
+    // Clicks the tabs inside the iframe: the Embed API does not expose `useToolbar`, the action
+    // they run. The test browser has no Flat session, as for most visitors of an embed. The editor
+    // opens on the `note` toolbar (`defaultMode`), so each click here changes the toolbar.
+    for (const toolbar of ['articulation', 'ornament', 'dynamic', 'main']) {
+      it(`switches to the ${toolbar} toolbar in edit mode`, async () => {
+        const { embed } = createEmbedForScoreId(PUBLIC_SCORE, { mode: 'edit' });
+        await embed.ready();
+        await embed.getNbMeasures();
+        embed.element.setAttribute('data-testid', 'embed');
+        const frame = page.frameLocator(page.getByTestId('embed'));
+        const tab = frame.locator(`#tb-mode-${toolbar}`);
+
+        await tab.click();
+
+        await expect
+          .poll(() => commands.getEmbedElementClass('embed', `#tb-mode-${toolbar}`))
+          .toMatch(/\bactive\b/);
+      });
+    }
   });
 });

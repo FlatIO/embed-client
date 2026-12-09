@@ -2,6 +2,19 @@ import 'dotenv/config';
 import { playwright } from '@vitest/browser-playwright';
 import { defineConfig } from 'vitest/config';
 
+/**
+ * Reads the `class` of an element inside the embed iframe. The test page cannot: the embed is on
+ * another origin, so this runs in Node, through Playwright.
+ */
+async function getEmbedElementClass(context, iframeTestId, selector) {
+  const testFrame = await context.frame();
+  return testFrame
+    .locator(`[data-testid="${iframeTestId}"]`)
+    .contentFrame()
+    .locator(selector)
+    .getAttribute('class', { timeout: 10000 });
+}
+
 const testEnv = {
   FLAT_EMBED_APP_ID: process.env.FLAT_EMBED_APP_ID,
   FLAT_EMBED_BASE_URL: process.env.FLAT_EMBED_BASE_URL,
@@ -25,6 +38,7 @@ export default defineConfig({
     testNamePattern: process.env.TEST_GREP,
     browser: {
       enabled: true,
+      commands: { getEmbedElementClass },
       provider: playwright({
         launchOptions: {
           args: ['--autoplay-policy=no-user-gesture-required'],
