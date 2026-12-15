@@ -1138,18 +1138,65 @@ describe('Integration - Embed', () => {
 
   describe('Editor toolbar tabs', () => {
     // Clicks the tabs inside the iframe: the Embed API does not expose `useToolbar`, the action
-    // they run. The test browser has no Flat session, as for most visitors of an embed. The editor
-    // opens on the `note` toolbar (`defaultMode`), so each click here changes the toolbar.
-    for (const toolbar of ['articulation', 'ornament', 'dynamic', 'main']) {
-      it(`switches to the ${toolbar} toolbar in edit mode`, async () => {
-        const { embed } = createEmbedForScoreId(PUBLIC_SCORE, { mode: 'edit' });
-        await embed.ready();
-        await embed.getNbMeasures();
-        embed.element.setAttribute('data-testid', 'embed');
-        const frame = page.frameLocator(page.getByTestId('embed'));
-        const tab = frame.locator(`#tb-mode-${toolbar}`);
+    // they run. The test browser has no Flat session, as for most visitors of an embed. Flat's
+    // server draws the legacy toolbar or the Classic one (`embed.classic` flag), so each test reads
+    // which one this page has and checks that one.
+    async function openEditorToolbar() {
+      const { embed } = createEmbedForScoreId(PUBLIC_SCORE, { mode: 'edit' });
+      await embed.ready();
+      await embed.getNbMeasures();
+      embed.element.setAttribute('data-testid', 'embed');
+      return commands.getEmbedToolbar('embed');
+    }
 
-        await tab.click();
+    // Playwright selectors, read in Node: the test page cannot see into the embed's origin.
+    const CLASSIC_TABS = 'role=tablist[name="Toolbar tabs"]';
+    const classicTab = name => `${CLASSIC_TABS} >> role=tab[name="${name}"]`;
+    const classicToolRow = name => `role=toolbar[name="${name} tools"]`;
+
+    it('draws one toolbar, the one the server chose', async () => {
+      const toolbar = await openEditorToolbar();
+      const classic = await commands.inspectEmbedElements('embed', CLASSIC_TABS);
+      const legacy = await commands.inspectEmbedElements('embed', '#tb-mode-note');
+
+      if (toolbar === 'classic') {
+        assert.deepStrictEqual([classic.visible, legacy.count], [true, 0]);
+      } else {
+        assert.deepStrictEqual([legacy.visible, classic.count], [true, 0]);
+      }
+    });
+
+    it('opens the Classic toolbar on the Notes tab', async () => {
+      if ((await openEditorToolbar()) !== 'classic') return;
+
+      assert.strictEqual(
+        await commands.getEmbedElementAttribute('embed', classicTab('Notes'), 'aria-selected'),
+        'true',
+      );
+      assert.ok((await commands.inspectEmbedElements('embed', classicToolRow('Notes'))).visible);
+    });
+
+    // The editor opens on Notes (`defaultMode`), so each click here changes the toolbar.
+    for (const name of ['Articulations', 'Ornaments', 'Dynamics', 'Measures', 'Text']) {
+      it(`switches to the Classic ${name} tab in edit mode`, async () => {
+        if ((await openEditorToolbar()) !== 'classic') return;
+
+        await commands.clickEmbedElement('embed', classicTab(name));
+
+        await expect
+          .poll(() => commands.getEmbedElementAttribute('embed', classicTab(name), 'aria-selected'))
+          .toBe('true');
+        await expect
+          .poll(async () => (await commands.inspectEmbedElements('embed', classicToolRow(name))).visible)
+          .toBe(true);
+      });
+    }
+
+    for (const toolbar of ['articulation', 'ornament', 'dynamic', 'main']) {
+      it(`switches to the legacy ${toolbar} toolbar in edit mode`, async () => {
+        if ((await openEditorToolbar()) !== 'legacy') return;
+
+        await commands.clickEmbedElement('embed', `#tb-mode-${toolbar}`);
 
         await expect
           .poll(() => commands.getEmbedElementClass('embed', `#tb-mode-${toolbar}`))
